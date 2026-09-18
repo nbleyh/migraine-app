@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Migräne Kalender</string>
+
+    <!-- Navigation -->
+    <string name="nav_calendar">Kalender</string>
+    <string name="nav_config">Konfiguration</string>
+    <string name="nav_export">Export</string>
+
+    <!-- Configuration view -->
+    <string name="label_vorname">Vorname</string>
+    <string name="label_nachname">Nachname</string>
+    <string name="label_geburtstag">Geburtstag</string>
+    <string name="action_save">Speichern</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="config_saved">Gespeichert</string>
+
+    <!-- Calendar view -->
+    <string name="calendar_previous_month">Vorheriger Monat</string>
+    <string name="calendar_next_month">Nächster Monat</string>
+
+    <!-- Headache view -->
+    <string name="label_ausgewaehltes_datum">Ausgewähltes Datum</string>
+    <string name="label_schmerzdauer_staerke">Schmerzdauer- und -stärke</string>
+    <string name="label_von">Von</string>
+    <string name="label_bis">Bis</string>
+    <string name="label_staerke">Stärke</string>
+    <string name="label_sonstiges">Sonstiges</string>
+    <string name="label_medikament_uhrzeit">Medikament – Uhrzeit</string>
+    <string name="label_medikament_name">Medikament – Name</string>
+    <string name="hint_keine_angabe">Keine Angabe</string>
+    <string name="action_add_period">Neuen Zeitraum hinzufügen</string>
+    <string name="action_remove_period">Zeitraum entfernen</string>
+
+    <!-- Export view -->
+    <string name="export_title">Export</string>
+    <string name="export_description">Wähle den Start- und Endmonat aus und exportiere sie als PDF.</string>
+    <string name="export_start_month">Startmonat</string>
+    <string name="export_end_month">Endmonat</string>
+    <string name="export_button">Als PDF exportieren</string>
+    <string name="export_no_entries">Es sind noch keine Einträge vorhanden.</string>
+    <string name="export_success">PDF erstellt</string>
+    <string name="export_error">Beim Export ist ein Fehler aufgetreten.</string>
+</resources>

@@ -1,0 +1,26 @@
+[
+    {
+        "merged": "com.nick.migrainecalendar.app-merged_res-53:/drawable_ic_file.xml.flat",
+        "source": "com.nick.migrainecalendar.app-main-54:/drawable/ic_file.xml"
+    },
+    {
+        "merged": "com.nick.migrainecalendar.app-merged_res-53:/drawable_ic_launcher_background.xml.flat",
+        "source": "com.nick.migrainecalendar.app-main-54:/drawable/ic_launcher_background.xml"
+    },
+    {
+        "merged": "com.nick.migrainecalendar.app-merged_res-53:/xml_file_paths.xml.flat",
+        "source": "com.nick.migrainecalendar.app-main-54:/xml/file_paths.xml"
+    },
+    {
+        "merged": "com.nick.migrainecalendar.app-merged_res-53:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.nick.migrainecalendar.app-main-54:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "com.nick.migrainecalendar.app-merged_res-53:/drawable_ic_launcher_foreground.xml.flat",
+        "source": "com.nick.migrainecalendar.app-main-54:/drawable/ic_launcher_foreground.xml"
+    },
+    {
+        "merged": "com.nick.migrainecalendar.app-merged_res-53:/mipmap-anydpi-v26_ic_launcher_round.xml.flat",
+        "source": "com.nick.migrainecalendar.app-main-54:/mipmap-anydpi-v26/ic_launcher_round.xml"
+    }
+]

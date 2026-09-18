@@ -1,0 +1,19 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.nick.migrainecalendar.app-mergeDebugResources-41:/values-v30/values-v30.xml",
+            "map": [
+                {
+                    "source": "/Users/nbleyh/.gradle/caches/9.5.1/transforms/0845080f3c464dfcc349cae8aea8dfc3/transformed/material3/res/values-v30/values-v30.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "72",
+                        "endOffsets": "123"
+                    }
+                }
+            ]
+        }
+    ]
+}
