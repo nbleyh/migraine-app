@@ -15,7 +15,10 @@ data class Profile(
     val vorname: String = "",
     val nachname: String = "",
     val geburtsdatum: LocalDate? = null,
-)
+) {
+    /** All configuration fields are mandatory. */
+    val isComplete get() = vorname.isNotBlank() && nachname.isNotBlank() && geburtsdatum != null
+}
 
 class ProfileRepository(private val context: Context) {
     private val keyVorname = stringPreferencesKey("vorname")

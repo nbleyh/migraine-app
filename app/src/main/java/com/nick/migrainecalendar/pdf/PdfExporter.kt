@@ -4,22 +4,23 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
-import com.nick.migrainecalendar.data.Period
+import com.nick.migrainecalendar.data.DayEntries
 import com.nick.migrainecalendar.data.Profile
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
 /**
- * Renders one landscape page per month, matching the layout of the algesiologikum
+ * Detail export: renders one landscape page per month, matching the layout of the algesiologikum
  * paper headache diary: one row per day of the month running down the page, and
  * columns running across for Migräne/Spannungsschmerz, the 24 hourly pain-intensity
  * columns, the other symptom flags, Sonstiges, Medikamente and Pille/Periode.
  *
- * A day can have several periods (e.g. two separate headache episodes); their values
- * are aggregated per day for the table (Sonstiges/Medikamente joined, hourly pain taken
- * from whichever period covers that hour).
+ * A day can have several periods, medications and activities; they are aggregated per
+ * day for the table (Sonstiges/Medikamente joined, hourly pain taken from whichever
+ * period covers that hour).
  */
 object PdfExporter {
 
@@ -48,37 +49,39 @@ object PdfExporter {
         val rotatedHeader: Boolean = true,
         val summable: Boolean = false,
     ) {
-        abstract fun valueFor(day: Int, periods: List<Period>): String
+        abstract fun valueFor(day: Int, entries: DayEntries): String
 
         object Datum : Column("Datum", DATE_COL_WIDTH) {
-            override fun valueFor(day: Int, periods: List<Period>) = "$day."
+            override fun valueFor(day: Int, entries: DayEntries) = "$day."
         }
 
         object Migraene : Column("Migräne", NARROW_COL_WIDTH, summable = true) {
-            override fun valueFor(day: Int, periods: List<Period>) = if (periods.isNotEmpty()) "X" else ""
+            override fun valueFor(day: Int, entries: DayEntries) = if (entries.periods.isNotEmpty()) "X" else ""
         }
 
         class Blank(label: String, summable: Boolean = false) : Column(label, NARROW_COL_WIDTH, summable = summable) {
-            override fun valueFor(day: Int, periods: List<Period>) = ""
+            override fun valueFor(day: Int, entries: DayEntries) = ""
         }
 
         class HourlyPain(val hour: Int) : Column(hour.toString(), HOUR_COL_WIDTH, rotatedHeader = false) {
-            override fun valueFor(day: Int, periods: List<Period>): String =
-                periods.lastOrNull { hour in it.startHour..it.endHour }?.painLevel?.toString() ?: ""
+            override fun valueFor(day: Int, entries: DayEntries): String =
+                entries.periods.lastOrNull { hour in it.startHour..it.endHour }?.painLevel?.toString() ?: ""
         }
 
         object Notes : Column("Sonstiges", NOTES_COL_WIDTH, rotatedHeader = false) {
-            override fun valueFor(day: Int, periods: List<Period>): String =
-                periods.mapNotNull { it.notes.ifBlank { null } }.joinToString("; ")
+            override fun valueFor(day: Int, entries: DayEntries): String =
+                entries.activities.mapNotNull { it.note.ifBlank { null } }.joinToString("; ")
         }
 
         object Medication : Column("Medikamente Name – Anzahl – Uhrzeit", MEDICATION_COL_WIDTH, rotatedHeader = false) {
-            override fun valueFor(day: Int, periods: List<Period>): String =
-                periods.mapNotNull { period ->
-                    val name = period.medicationName
-                    val time = period.medicationTime
-                    if (name != null && time != null) "$name – 1 – $time:00" else null
-                }.joinToString("; ")
+            override fun valueFor(day: Int, entries: DayEntries): String =
+                entries.medications.joinToString("; ") { medication ->
+                    listOfNotNull(
+                        medication.name.ifBlank { "?" },
+                        "1",
+                        medication.hour?.let { "$it:00" },
+                    ).joinToString(" – ")
+                }
         }
     }
 
@@ -96,14 +99,16 @@ object PdfExporter {
         add(Column.Blank("Pille / Periode"))
     }
 
-    fun export(profile: Profile, periods: List<Period>): PdfDocument {
+    /** One page per month that has at least one entry. */
+    fun export(profile: Profile, entries: Map<LocalDate, DayEntries>): PdfDocument {
         val document = PdfDocument()
-        val byMonth = periods.groupBy { YearMonth.from(it.date) }.toSortedMap()
+        val byMonth = entries.entries.groupBy { YearMonth.from(it.key) }.toSortedMap()
 
-        byMonth.entries.forEachIndexed { index, (yearMonth, monthPeriods) ->
+        byMonth.entries.forEachIndexed { index, (yearMonth, monthEntries) ->
             val pageInfo = PdfDocument.PageInfo.Builder(PAGE_WIDTH, PAGE_HEIGHT, index + 1).create()
             val page = document.startPage(pageInfo)
-            drawMonthPage(page.canvas, profile, yearMonth, monthPeriods)
+            val byDay = monthEntries.associate { it.key.dayOfMonth to it.value }
+            drawMonthPage(page.canvas, profile, yearMonth, byDay)
             document.finishPage(page)
         }
         return document
@@ -113,9 +118,8 @@ object PdfExporter {
         canvas: Canvas,
         profile: Profile,
         yearMonth: YearMonth,
-        monthPeriods: List<Period>,
+        entriesByDay: Map<Int, DayEntries>,
     ) {
-        val periodsByDay = monthPeriods.groupBy { it.date.dayOfMonth }
         val daysInMonth = yearMonth.lengthOfMonth()
 
         val headerPaint = Paint().apply { textSize = 11f; isAntiAlias = true; isFakeBoldText = true }
@@ -198,10 +202,10 @@ object PdfExporter {
         // day rows
         for (day in 1..daysInMonth) {
             val rowTop = gridTop + (day - 1) * rowHeight
-            val dayPeriods = periodsByDay[day] ?: emptyList()
+            val dayEntries = entriesByDay[day] ?: DayEntries()
             colX = tableLeft
             for (column in columns) {
-                val value = column.valueFor(day, dayPeriods)
+                val value = column.valueFor(day, dayEntries)
                 if (value.isNotEmpty()) {
                     canvas.save()
                     canvas.clipRect(colX, rowTop, colX + column.width, rowTop + rowHeight)
@@ -222,7 +226,7 @@ object PdfExporter {
         for (column in columns) {
             if (column.summable) {
                 val count = (1..daysInMonth).count { day ->
-                    column.valueFor(day, periodsByDay[day] ?: emptyList()).isNotEmpty()
+                    column.valueFor(day, entriesByDay[day] ?: DayEntries()).isNotEmpty()
                 }
                 canvas.drawLine(colX, summaryRowTop, colX, summaryRowBottom, linePaint)
                 canvas.drawLine(colX + column.width, summaryRowTop, colX + column.width, summaryRowBottom, linePaint)

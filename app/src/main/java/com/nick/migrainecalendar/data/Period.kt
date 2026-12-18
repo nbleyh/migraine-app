@@ -14,9 +14,8 @@ class DateConverters {
 }
 
 /**
- * One headache period within a day: an hour range (1-24) with a single pain level,
- * plus its own notes and medication info. A date can have any number of periods,
- * added/removed freely (spec: "with a plus sign I can enter a new period").
+ * One headache period within a day: an hour range (1-24) with a single pain level.
+ * A date can have any number of periods.
  */
 @Entity(tableName = "periods")
 data class Period(
@@ -25,7 +24,30 @@ data class Period(
     val startHour: Int,
     val endHour: Int,
     val painLevel: Int,
-    val notes: String = "",
-    val medicationTime: Int? = null,
-    val medicationName: String? = null,
 )
+
+/** A medication intake on a date, independent of headache periods. */
+@Entity(tableName = "medications")
+data class Medication(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: LocalDate,
+    val hour: Int?,
+    val name: String,
+)
+
+/** A free-text activity / note ("Sonstiges") on a date, independent of headache periods. */
+@Entity(tableName = "activities")
+data class Activity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val date: LocalDate,
+    val note: String,
+)
+
+/** Everything recorded for one date. */
+data class DayEntries(
+    val periods: List<Period> = emptyList(),
+    val medications: List<Medication> = emptyList(),
+    val activities: List<Activity> = emptyList(),
+) {
+    fun isEmpty() = periods.isEmpty() && medications.isEmpty() && activities.isEmpty()
+}

@@ -28,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nick.migrainecalendar.R
-import com.nick.migrainecalendar.data.PeriodDao
+import com.nick.migrainecalendar.data.EntryDao
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -47,18 +48,21 @@ private val weekdayLabels = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(
-    periodDao: PeriodDao,
+    entryDao: EntryDao,
     onDayClick: (LocalDate) -> Unit,
     onNavigateToConfig: () -> Unit,
     onNavigateToExport: () -> Unit,
 ) {
-    var yearMonth by remember { mutableStateOf(YearMonth.now()) }
-    var datesWithEntries by remember { mutableStateOf(setOf<LocalDate>()) }
+    // rememberSaveable: keep the shown month when coming back from the headache view.
+    var yearMonth by rememberSaveable { mutableStateOf(YearMonth.now()) }
+    var datesWithPeriods by remember { mutableStateOf(setOf<LocalDate>()) }
+    var datesWithMedication by remember { mutableStateOf(setOf<LocalDate>()) }
 
     LaunchedEffect(yearMonth) {
         val start = yearMonth.atDay(1)
         val end = yearMonth.atEndOfMonth()
-        datesWithEntries = periodDao.getDatesInRange(start, end).toSet()
+        datesWithPeriods = entryDao.getPeriodDatesInRange(start, end).toSet()
+        datesWithMedication = entryDao.getMedicationDatesInRange(start, end).toSet()
     }
 
     Scaffold(
@@ -120,14 +124,17 @@ fun CalendarScreen(
                         ) {
                             if (dayNumber in 1..daysInMonth) {
                                 val date = yearMonth.atDay(dayNumber)
-                                val hasEntry = date in datesWithEntries
+                                val circleColor = dayCircleColor(
+                                    hasHeadache = date in datesWithPeriods,
+                                    hasMedication = date in datesWithMedication,
+                                )
                                 val isToday = date == LocalDate.now()
                                 Box(
                                     modifier = Modifier
                                         .aspectRatio(1f)
                                         .padding(2.dp)
                                         .let {
-                                            if (hasEntry) it.border(2.dp, Color.Red, CircleShape) else it
+                                            if (circleColor != null) it.border(2.dp, circleColor, CircleShape) else it
                                         }
                                         .let {
                                             if (isToday) {
@@ -149,4 +156,16 @@ fun CalendarScreen(
             }
         }
     }
+}
+
+private val HeadacheRed = Color(0xFFE53935)
+private val MedicationYellow = Color(0xFFFFC400)
+private val HeadacheAndMedicationOrange = Color(0xFFFF8C00)
+
+/** Red = headache, yellow = medication, orange = both; null = no circle. */
+private fun dayCircleColor(hasHeadache: Boolean, hasMedication: Boolean): Color? = when {
+    hasHeadache && hasMedication -> HeadacheAndMedicationOrange
+    hasHeadache -> HeadacheRed
+    hasMedication -> MedicationYellow
+    else -> null
 }

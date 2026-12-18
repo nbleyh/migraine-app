@@ -43,7 +43,13 @@ private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfigurationScreen(profileRepository: ProfileRepository, onBack: () -> Unit) {
+fun ConfigurationScreen(
+    profileRepository: ProfileRepository,
+    /** First start: no back navigation, the profile must be completed first. */
+    isFirstStart: Boolean,
+    onSaved: () -> Unit,
+    onBack: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -65,8 +71,10 @@ fun ConfigurationScreen(profileRepository: ProfileRepository, onBack: () -> Unit
             TopAppBar(
                 title = { Text(stringResource(R.string.nav_config)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                    if (!isFirstStart) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.Filled.ArrowBack, contentDescription = null)
+                        }
                     }
                 },
             )
@@ -83,13 +91,15 @@ fun ConfigurationScreen(profileRepository: ProfileRepository, onBack: () -> Unit
             OutlinedTextField(
                 value = vorname,
                 onValueChange = { vorname = it },
-                label = { Text(stringResource(R.string.label_vorname)) },
+                label = { Text(stringResource(R.string.label_vorname) + " *") },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = nachname,
                 onValueChange = { nachname = it },
-                label = { Text(stringResource(R.string.label_nachname)) },
+                label = { Text(stringResource(R.string.label_nachname) + " *") },
+                singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(
@@ -98,16 +108,17 @@ fun ConfigurationScreen(profileRepository: ProfileRepository, onBack: () -> Unit
             ) {
                 Text(
                     geburtstag?.format(dateFormatter)
-                        ?: stringResource(R.string.label_geburtstag),
+                        ?: (stringResource(R.string.label_geburtstag) + " *"),
                 )
             }
             Button(
                 onClick = {
                     scope.launch {
-                        profileRepository.save(Profile(vorname, nachname, geburtstag))
-                        onBack()
+                        profileRepository.save(Profile(vorname.trim(), nachname.trim(), geburtstag))
+                        onSaved()
                     }
                 },
+                enabled = Profile(vorname, nachname, geburtstag).isComplete,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.action_save))
