@@ -13,7 +13,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -37,11 +36,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nick.migrainecalendar.R
+import com.nick.migrainecalendar.data.Activity
+import com.nick.migrainecalendar.data.EntryDao
+import com.nick.migrainecalendar.data.Medication
 import com.nick.migrainecalendar.data.Period
-import com.nick.migrainecalendar.data.PeriodDao
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -50,149 +52,153 @@ import java.util.Locale
 private val titleDateFormatter = DateTimeFormatter.ofPattern("dd. MMMM yyyy", Locale.GERMAN)
 private val hourLabels = (1..24).map { "$it:00" }
 
-/** Mutable, Compose-observable holder for one period being edited. */
-private class PeriodUiState(
-    startHour: Int = 1,
-    endHour: Int = 1,
-    painLevel: Int = 1,
-    notes: String = "",
-    medicationTime: Int? = null,
-    medicationName: String = "",
-) {
+/** Mutable, Compose-observable holder for one headache period being edited. */
+private class PeriodUiState(startHour: Int = 1, endHour: Int = 1, painLevel: Int = 1) {
     var startHour by mutableStateOf(startHour)
     var endHour by mutableStateOf(endHour)
     var painLevel by mutableStateOf(painLevel)
-    var notes by mutableStateOf(notes)
-    var medicationTime by mutableStateOf(medicationTime)
-    var medicationName by mutableStateOf(medicationName)
 
-    fun toPeriod(date: LocalDate) = Period(
-        date = date,
-        startHour = startHour,
-        endHour = endHour,
-        painLevel = painLevel,
-        notes = notes,
-        medicationTime = medicationTime,
-        medicationName = medicationName.ifBlank { null },
-    )
+    fun toEntity(date: LocalDate) =
+        Period(date = date, startHour = startHour, endHour = endHour, painLevel = painLevel)
 }
 
-private sealed class ListItem {
-    object Title : ListItem()
-    data class PeriodItem(val period: PeriodUiState) : ListItem()
-    object AddButton : ListItem()
-    object Actions : ListItem()
+/** Mutable holder for one medication line being edited. */
+private class MedicationUiState(hour: Int? = null, name: String = "") {
+    var hour by mutableStateOf(hour)
+    var name by mutableStateOf(name)
+
+    val isBlank get() = hour == null && name.isBlank()
+
+    fun toEntity(date: LocalDate) = Medication(date = date, hour = hour, name = name.trim())
+}
+
+/** Mutable holder for one activity ("Sonstiges") line being edited. */
+private class ActivityUiState(note: String = "") {
+    var note by mutableStateOf(note)
+
+    fun toEntity(date: LocalDate) = Activity(date = date, note = note.trim())
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HeadacheScreen(
     date: LocalDate,
-    periodDao: PeriodDao,
+    entryDao: EntryDao,
     onSaved: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val periods = remember { mutableStateListOf<PeriodUiState>() }
+    val medications = remember { mutableStateListOf<MedicationUiState>() }
+    val activities = remember { mutableStateListOf<ActivityUiState>() }
 
     LaunchedEffect(date) {
-        val existing = periodDao.getByDate(date)
+        val day = entryDao.getDay(date)
         periods.clear()
-        existing.forEach {
-            periods.add(
-                PeriodUiState(
-                    startHour = it.startHour,
-                    endHour = it.endHour,
-                    painLevel = it.painLevel,
-                    notes = it.notes,
-                    medicationTime = it.medicationTime,
-                    medicationName = it.medicationName ?: "",
-                ),
-            )
-        }
-    }
-
-    val items = buildList {
-        add(ListItem.Title)
-        periods.forEach { add(ListItem.PeriodItem(it)) }
-        add(ListItem.AddButton)
-        add(ListItem.Actions)
+        medications.clear()
+        activities.clear()
+        day.periods.forEach { periods.add(PeriodUiState(it.startHour, it.endHour, it.painLevel)) }
+        day.medications.forEach { medications.add(MedicationUiState(it.hour, it.name)) }
+        day.activities.forEach { activities.add(ActivityUiState(it.note)) }
     }
 
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = { TopAppBar(title = { Text(stringResource(R.string.label_ausgewaehltes_datum)) }) },
     ) { padding ->
-        // Plain Column instead of LazyColumn: this list is always short (a handful of
-        // period cards), and ExposedDropdownMenuBox crashes when nested inside a lazy
-        // layout ancestor (intrinsic measurement isn't supported through SubcomposeLayout).
+        // Plain Column instead of LazyColumn: the list is always short, and
+        // ExposedDropdownMenuBox crashes when nested inside a lazy layout ancestor
+        // (intrinsic measurement isn't supported through SubcomposeLayout).
         Column(
             modifier = Modifier
                 .padding(padding)
                 .padding(horizontal = 16.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            items.forEach { item ->
-                when (item) {
-                    is ListItem.Title -> {
-                        Text(
-                            text = date.format(titleDateFormatter),
-                            style = MaterialTheme.typography.titleLarge,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
-                    }
-                    is ListItem.PeriodItem -> {
-                        PeriodCard(
-                            period = item.period,
-                            onRemove = { periods.remove(item.period) },
-                            modifier = Modifier.padding(bottom = 16.dp),
-                        )
-                    }
-                    is ListItem.AddButton -> {
-                        OutlinedButton(
-                            onClick = { periods.add(PeriodUiState()) },
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null)
-                            Text(
-                                text = stringResource(R.string.action_add_period),
-                                modifier = Modifier.padding(start = 8.dp),
+            Text(
+                text = date.format(titleDateFormatter),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(vertical = 12.dp),
+            )
+
+            // headache periods
+            periods.forEach { period ->
+                PeriodCard(
+                    period = period,
+                    onRemove = { periods.remove(period) },
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+            }
+            AddButton(R.string.action_add_period) { periods.add(PeriodUiState()) }
+
+            // medications (independent of periods)
+            medications.forEach { medication ->
+                MedicationCard(
+                    medication = medication,
+                    onRemove = { medications.remove(medication) },
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+            }
+            AddButton(R.string.action_add_medication) { medications.add(MedicationUiState()) }
+
+            // activities (independent of periods)
+            activities.forEach { activity ->
+                ActivityCard(
+                    activity = activity,
+                    onRemove = { activities.remove(activity) },
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+            }
+            AddButton(R.string.action_add_activity) { activities.add(ActivityUiState()) }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+                Button(
+                    onClick = {
+                        scope.launch {
+                            entryDao.replaceForDate(
+                                date = date,
+                                periods = periods.map { it.toEntity(date) },
+                                // untouched empty lines are not worth storing
+                                medications = medications.filterNot { it.isBlank }.map { it.toEntity(date) },
+                                activities = activities.filter { it.note.isNotBlank() }.map { it.toEntity(date) },
                             )
+                            onSaved()
                         }
-                    }
-                    is ListItem.Actions -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.action_cancel))
-                            }
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        periodDao.replaceForDate(date, periods.map { it.toPeriod(date) })
-                                        onSaved()
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(stringResource(R.string.action_save))
-                            }
-                        }
-                    }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.action_save))
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PeriodCard(
-    period: PeriodUiState,
+private fun AddButton(labelRes: Int, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = null)
+        Text(text = stringResource(labelRes), modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
+/** Bordered card with a title and a minus button to remove it. */
+@Composable
+private fun EntryCard(
+    title: String,
+    removeDescription: String,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
 ) {
     Column(
         modifier = modifier
@@ -202,14 +208,30 @@ private fun PeriodCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(R.string.label_schmerzdauer_staerke),
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onRemove, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.action_remove_period))
+                Icon(painterResource(R.drawable.ic_remove), contentDescription = removeDescription)
             }
         }
+        content()
+    }
+}
+
+@Composable
+private fun PeriodCard(
+    period: PeriodUiState,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EntryCard(
+        title = stringResource(R.string.label_schmerzdauer_staerke),
+        removeDescription = stringResource(R.string.action_remove_period),
+        onRemove = onRemove,
+        modifier = modifier,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -236,43 +258,62 @@ private fun PeriodCard(
                 modifier = Modifier.weight(1f),
             )
         }
-        Text(
-            text = stringResource(R.string.label_sonstiges),
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 12.dp),
-        )
-        OutlinedTextField(
-            value = period.notes,
-            onValueChange = { period.notes = it },
-            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        )
-        val keineAngabe = stringResource(R.string.hint_keine_angabe)
+    }
+}
+
+@Composable
+private fun MedicationCard(
+    medication: MedicationUiState,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EntryCard(
+        title = stringResource(R.string.label_medikament),
+        removeDescription = stringResource(R.string.action_remove_medication),
+        onRemove = onRemove,
+        modifier = modifier,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             NullableHourDropdown(
                 label = stringResource(R.string.label_medikament_uhrzeit),
-                value = period.medicationTime,
-                noneLabel = keineAngabe,
-                onValueChange = { period.medicationTime = it },
+                value = medication.hour,
+                noneLabel = stringResource(R.string.hint_keine_angabe),
+                onValueChange = { medication.hour = it },
                 modifier = Modifier.weight(1f),
             )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.label_medikament_name),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = period.medicationName,
-                    onValueChange = { period.medicationName = it },
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                )
-            }
+            OutlinedTextField(
+                value = medication.name,
+                onValueChange = { medication.name = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.label_medikament_name)) },
+                modifier = Modifier.weight(1f),
+            )
         }
+    }
+}
+
+@Composable
+private fun ActivityCard(
+    activity: ActivityUiState,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    EntryCard(
+        title = stringResource(R.string.label_aktivitaet),
+        removeDescription = stringResource(R.string.action_remove_activity),
+        onRemove = onRemove,
+        modifier = modifier,
+    ) {
+        OutlinedTextField(
+            value = activity.note,
+            onValueChange = { activity.note = it },
+            label = { Text(stringResource(R.string.label_sonstiges)) },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
     }
 }
 

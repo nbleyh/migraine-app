@@ -31,12 +31,21 @@
     <string name="hint_keine_angabe">Keine Angabe</string>
     <string name="action_add_period">Neuen Zeitraum hinzufügen</string>
     <string name="action_remove_period">Zeitraum entfernen</string>
+    <string name="label_medikament">Medikament</string>
+    <string name="label_aktivitaet">Aktivität</string>
+    <string name="action_add_medication">Medikament hinzufügen</string>
+    <string name="action_add_activity">Aktivität hinzufügen</string>
+    <string name="action_remove_medication">Medikament entfernen</string>
+    <string name="action_remove_activity">Aktivität entfernen</string>
 
     <!-- Export view -->
     <string name="export_title">Export</string>
-    <string name="export_description">Wähle den Start- und Endmonat aus und exportiere sie als PDF.</string>
+    <string name="export_description">Wähle den Start- und Endmonat sowie die Exportart aus und exportiere die Einträge als PDF.</string>
     <string name="export_start_month">Startmonat</string>
     <string name="export_end_month">Endmonat</string>
+    <string name="export_type">Exportart</string>
+    <string name="export_type_detail">Detail (eine Seite pro Monat)</string>
+    <string name="export_type_summary">Zusammenfassung (eine Zeile pro Monat)</string>
     <string name="export_button">Als PDF exportieren</string>
     <string name="export_no_entries">Es sind noch keine Einträge vorhanden.</string>
     <string name="export_success">PDF erstellt</string>

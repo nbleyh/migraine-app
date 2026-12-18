@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
@@ -15,6 +17,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -28,12 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.nick.migrainecalendar.R
-import com.nick.migrainecalendar.data.PeriodDao
+import com.nick.migrainecalendar.data.EntryDao
 import com.nick.migrainecalendar.data.ProfileRepository
 import com.nick.migrainecalendar.pdf.PdfExporter
+import com.nick.migrainecalendar.pdf.SummaryPdfExporter
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
@@ -41,10 +46,15 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 
+private enum class ExportType(val labelRes: Int, val filePrefix: String) {
+    DETAIL(R.string.export_type_detail, "migraene_export"),
+    SUMMARY(R.string.export_type_summary, "migraene_zusammenfassung"),
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportScreen(
-    periodDao: PeriodDao,
+    entryDao: EntryDao,
     profileRepository: ProfileRepository,
     onBack: () -> Unit,
 ) {
@@ -53,6 +63,7 @@ fun ExportScreen(
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var startMonth by remember { mutableStateOf(YearMonth.now()) }
     var endMonth by remember { mutableStateOf(YearMonth.now()) }
+    var exportType by remember { mutableStateOf(ExportType.DETAIL) }
 
     val noEntriesMessage = stringResource(R.string.export_no_entries)
     val successMessage = stringResource(R.string.export_success)
@@ -123,21 +134,43 @@ fun ExportScreen(
                     )
                 }
             }
+            Text(stringResource(R.string.export_type), style = MaterialTheme.typography.labelLarge)
+            Column(modifier = Modifier.selectableGroup()) {
+                ExportType.entries.forEach { type ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(
+                                selected = exportType == type,
+                                onClick = { exportType = type },
+                                role = Role.RadioButton,
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = exportType == type, onClick = null)
+                        Text(stringResource(type.labelRes), modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+            }
             Button(
                 onClick = {
                     scope.launch {
                         val rangeStart = if (endMonth < startMonth) endMonth else startMonth
                         val rangeEnd = if (endMonth < startMonth) startMonth else endMonth
-                        val periods = periodDao.getBetween(rangeStart.atDay(1), rangeEnd.atEndOfMonth())
-                        if (periods.isEmpty()) {
+                        val entries = entryDao.getEntriesBetween(rangeStart.atDay(1), rangeEnd.atEndOfMonth())
+                        if (entries.isEmpty()) {
                             statusMessage = noEntriesMessage
                             return@launch
                         }
                         val profile = profileRepository.currentProfile()
                         try {
-                            val document = PdfExporter.export(profile, periods)
+                            val document = when (exportType) {
+                                ExportType.DETAIL -> PdfExporter.export(profile, entries)
+                                ExportType.SUMMARY -> SummaryPdfExporter.export(profile, rangeStart, rangeEnd, entries)
+                            }
                             val exportsDir = File(context.getExternalFilesDir(null), "exports").apply { mkdirs() }
-                            val file = File(exportsDir, "migraene_export_${rangeStart}_${rangeEnd}.pdf")
+                            val file = File(exportsDir, "${exportType.filePrefix}_${rangeStart}_${rangeEnd}.pdf")
                             FileOutputStream(file).use { document.writeTo(it) }
                             document.close()
 
